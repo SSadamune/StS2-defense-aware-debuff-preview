@@ -87,20 +87,20 @@ public sealed class ApiDamagePreviewTests : CombatTestSuite
     }
 
     [Fact]
-    public async Task Next_turn_sources_share_one_reset_hardened_shell_cap_in_order()
+    public async Task Turn_start_sources_share_one_reset_hardened_shell_cap_in_order()
     {
         await Play(await AddToHand<StrikeIronclad>(), EnemyAt(0));
         await ApplyPower<HardenedShellPower>(Player.Creature, 20);
         await CreatureCmd.Damage(
             new ThrowingPlayerChoiceContext(),
             Player.Creature,
-            15m,
+            12m,
             ValueProp.Unblockable | ValueProp.Unpowered,
             null,
             null);
 
-        var poison = new object();
         var burning = new object();
+        var poison = new object();
         int hpBefore = Player.Creature.CurrentHp;
         HardenedShellPower shell = Assert.IsType<HardenedShellPower>(
             Player.Creature.GetPower<HardenedShellPower>());
@@ -108,16 +108,28 @@ public sealed class ApiDamagePreviewTests : CombatTestSuite
         DamagePreviewResult<object> preview = DamageDebuffPreviewApi.CalculateBySource<object>(
             Player.Creature,
             [
-                new(poison, [12m], ValueProp.Unblockable | ValueProp.Unpowered),
-                new(burning, [12m], ValueProp.Unpowered),
+                new(burning, [3m], ValueProp.Unpowered),
+                new(poison, [19m], ValueProp.Unblockable | ValueProp.Unpowered),
             ],
             DamagePreviewBlockTiming.AfterNextSideTurnStart,
             ReferenceEqualityComparer.Instance);
+        DamagePreviewResult<object> legacyAfterClearPreview =
+            DamageDebuffPreviewApi.CalculateBySource<object>(
+                Player.Creature,
+                [
+                    new(burning, [3m], ValueProp.Unpowered),
+                    new(poison, [19m], ValueProp.Unblockable | ValueProp.Unpowered),
+                ],
+                DamagePreviewBlockTiming.AfterAutomaticClear,
+                ReferenceEqualityComparer.Instance);
 
         Assert.Equal(20, preview.TotalHpLoss);
-        Assert.Equal(12, preview.GetHpLoss(poison));
-        Assert.Equal(8, preview.GetHpLoss(burning));
-        Assert.Equal(5, shell.DisplayAmount);
+        Assert.Equal(3, preview.GetHpLoss(burning));
+        Assert.Equal(17, preview.GetHpLoss(poison));
+        Assert.Equal(20, legacyAfterClearPreview.TotalHpLoss);
+        Assert.Equal(3, legacyAfterClearPreview.GetHpLoss(burning));
+        Assert.Equal(17, legacyAfterClearPreview.GetHpLoss(poison));
+        Assert.Equal(8, shell.DisplayAmount);
         Assert.Equal(hpBefore, Player.Creature.CurrentHp);
     }
 

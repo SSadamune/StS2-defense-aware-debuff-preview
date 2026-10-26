@@ -17,8 +17,9 @@ public enum DamagePreviewBlockTiming
 
     /// <summary>
     /// Simulates the automatic block-clear step at the start of the target's next
-    /// turn. Block is set to zero when the game's block-clear hooks allow it and
-    /// retained otherwise.
+    /// turn. Known per-turn defenses that reset before block clear, such as
+    /// Hardened Shell and Beating Remnant, are reset as well. Block is set to zero
+    /// when the game's block-clear hooks allow it and retained otherwise.
     /// </summary>
     AfterAutomaticClear = 1,
 

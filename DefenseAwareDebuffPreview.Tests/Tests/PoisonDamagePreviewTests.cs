@@ -1,11 +1,13 @@
 using System.Reflection;
 using DefenseAwareDebuffPreview.Api;
+using Godot;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Models.Characters;
 using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Monsters;
 using MegaCrit.Sts2.Core.Models.Powers;
+using MegaCrit.Sts2.Core.Nodes.Combat;
 using MegaCrit.Sts2.Core.ValueProps;
 using TestTheSpire;
 using Xunit;
@@ -99,8 +101,10 @@ public sealed class PoisonDamagePreviewTests : CombatTestSuite
         int hpBeforePoison = EnemyAt(0).CurrentHp;
 
         Assert.Equal(5, shell.DisplayAmount);
+        Assert.Equal(20, shell.Amount);
         Assert.Equal(20, CalculateDefenseAwarePreview(poison));
         Assert.Equal(20, CalculateHealthBarScopedPreview(poison));
+        AssertHealthBarDrawsPoisonDamage(EnemyAt(0), 20);
         Assert.Equal(5, shell.DisplayAmount);
         Assert.Equal(hpBeforePoison, EnemyAt(0).CurrentHp);
 
@@ -152,6 +156,60 @@ public sealed class PoisonDamagePreviewTests : CombatTestSuite
         {
             exitScope.Invoke(null, new object?[] { null });
         }
+    }
+
+    private static void AssertHealthBarDrawsPoisonDamage(
+        MegaCrit.Sts2.Core.Entities.Creatures.Creature target,
+        int expectedDamage)
+    {
+        using var healthBar = new NHealthBar();
+        using var hpForegroundContainer = new Control { Size = new Vector2(300f, 20f) };
+        using var hpForeground = new Control();
+        using var poisonForeground = new NinePatchRect();
+        using var doomForeground = new Control();
+        FieldInfo hpForegroundField = typeof(NHealthBar).GetField(
+            "_hpForeground",
+            BindingFlags.NonPublic | BindingFlags.Instance)
+            ?? throw new InvalidOperationException("NHealthBar HP foreground field was not found.");
+        PropertyInfo maxFgWidthProperty = typeof(NHealthBar).GetProperty(
+            "MaxFgWidth",
+            BindingFlags.NonPublic | BindingFlags.Instance)
+            ?? throw new InvalidOperationException("NHealthBar maximum foreground width was not found.");
+        MethodInfo getFgWidth = typeof(NHealthBar).GetMethod(
+            "GetFgWidth",
+            BindingFlags.NonPublic | BindingFlags.Instance,
+            [typeof(int)])
+            ?? throw new InvalidOperationException("NHealthBar foreground width method was not found.");
+        MethodInfo refreshForeground = typeof(NHealthBar).GetMethod(
+            "RefreshForeground",
+            BindingFlags.NonPublic | BindingFlags.Instance)
+            ?? throw new InvalidOperationException("NHealthBar foreground refresh method was not found.");
+
+        SetPrivateField(healthBar, "_creature", target);
+        SetPrivateField(healthBar, "_hpForegroundContainer", hpForegroundContainer);
+        hpForegroundField.SetValue(healthBar, hpForeground);
+        SetPrivateField(healthBar, "_poisonForeground", poisonForeground);
+        SetPrivateField(healthBar, "_doomForeground", doomForeground);
+        refreshForeground.Invoke(healthBar, null);
+
+        float maxFgWidth = Assert.IsType<float>(maxFgWidthProperty.GetValue(healthBar));
+        float remainingHpWidth = Assert.IsType<float>(getFgWidth.Invoke(
+            healthBar,
+            [target.CurrentHp - expectedDamage]));
+
+        Assert.Equal(remainingHpWidth - maxFgWidth, hpForeground.OffsetRight, 3);
+    }
+
+    private static void SetPrivateField<TValue>(
+        NHealthBar healthBar,
+        string name,
+        TValue value)
+    {
+        FieldInfo field = typeof(NHealthBar).GetField(
+            name,
+            BindingFlags.NonPublic | BindingFlags.Instance)
+            ?? throw new InvalidOperationException($"NHealthBar field '{name}' was not found.");
+        field.SetValue(healthBar, value);
     }
 
     private static int CalculateDefenseAwarePreview(PoisonPower poison)

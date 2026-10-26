@@ -77,7 +77,8 @@ public static class DamageDebuffPreviewCalculator
         var defenses = new PreviewDefenseState(
             listeners,
             target,
-            blockTiming == DamagePreviewBlockTiming.AfterNextSideTurnStart);
+            blockTiming is DamagePreviewBlockTiming.AfterAutomaticClear
+                or DamagePreviewBlockTiming.AfterNextSideTurnStart);
         Creature blockOwner = target.PetOwner?.Creature ?? target;
         decimal remainingBlock = GetInitialBlock(combatState, blockOwner, blockTiming);
         int remainingHp = target.CurrentHp;
