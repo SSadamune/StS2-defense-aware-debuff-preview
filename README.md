@@ -32,7 +32,7 @@ This is a *Slay the Spire 2* mechanics mod based on [TestTheSpireTemplateRitsu](
 
 This mod only corrects previews while `NHealthBar` is refreshing. It does not change the actual damage resolution performed by `CreatureCmd.Damage`, nor the vanilla result returned when gameplay code calls `PoisonPower.CalculateTotalDamageNextTurn()` directly.
 
-Supported game versions: 0.107.1 through 0.111.x. The mod adapts at runtime to the damage-hook signature used by the installed game.
+Supported game versions are 0.107.1 through 0.111.x and 0.114.0. The mod detects the available damage hooks at runtime. On 0.114.0, previews account for Wuppy absorbing eligible damage before the target's block, including overflow and Wuppy's remaining HP across hits.
 
 ## 公开 API / Public API
 
@@ -157,19 +157,19 @@ Consumers using the current API must declare `DefenseAwareDebuffPreview` version
 dotnet build DefenseAwareDebuffPreview.csproj -v:minimal
 ```
 
-Windows 上运行针对性战斗测试（脚本会隔离测试用 `APPDATA`，不修改真实游戏设置或存档）：
+Windows 上使用游戏 0.114.0 和 TestTheSpire 0.1.8 运行战斗测试。脚本会隔离测试用 `APPDATA`，不修改真实游戏设置或存档。
 
 ```powershell
 .\tools\Run-Sts2Tests.ps1
 ```
 
-非标准安装路径可传 `-Sts2Path "D:/path/to/Slay the Spire 2"`；使用其他过滤器可传 `-Filter "名称"`。
+非标准安装路径可传 `-Sts2Path "D:/path/to/Slay the Spire 2"`。使用 `-Filter "名称"` 筛选用例，使用 `-TestRoot "D:/path/to/test-data"` 指定独立的测试数据目录。
 
 测试构建会把主模组、测试模组及测试依赖复制到指定游戏安装目录的 `mods` 文件夹，因此运行脚本的用户需要对该目录具有写入权限。
 
 ## 兼容性说明
 
-支持的游戏版本为 0.107.1 至 0.111.x。模组会在运行时适配游戏所使用的伤害钩子签名，因此同一个 DLL 可用于上述版本。
+支持的游戏版本为 0.107.1 至 0.111.x，以及 0.114.0。模组会在运行时检测可用的伤害钩子。0.114.0 的预览会计入 Wuppy 在格挡前替目标承受的伤害，并按命中顺序模拟 Wuppy 的剩余生命和溢出伤害。
 
 通用计算器会自动执行所有标准伤害与生命损失钩子。对原版会在连续命中间消耗或累计状态的防御能力，项目内包含显式的无副作用模拟；第三方模组若实现了带内部状态或回合开始重置行为的自定义防御钩子，可能需要在本项目中增加对应的预览状态适配。预测自动清格挡只调用无副作用的 `ShouldClearBlock` 判定；若第三方模组在 `AfterPreventingBlockClear` 中进一步改变保留的格挡量，也需要专门的预览适配。
 

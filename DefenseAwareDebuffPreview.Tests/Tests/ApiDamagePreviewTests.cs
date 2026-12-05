@@ -10,6 +10,7 @@ using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.ValueProps;
 using TestTheSpire;
 using Xunit;
+using WuppyRelic = MegaCrit.Sts2.Core.Models.Relics.Wuppy;
 
 namespace DefenseAwareDebuffPreview.Tests.Cases;
 
@@ -59,6 +60,59 @@ public sealed class ApiDamagePreviewTests : CombatTestSuite
         Assert.Equal(2, Player.Creature.Block);
         Assert.Equal(1, Player.Creature.GetPower<BufferPower>()?.Amount);
         Assert.Equal(hpBefore, Player.Creature.CurrentHp);
+    }
+
+    [Fact]
+    public async Task Wuppy_redirects_before_block_and_shares_remaining_hp_across_sources()
+    {
+        var target = Player.Creature;
+        var dealer = EnemyAt(0);
+        await Play(await AddToHand<StrikeIronclad>(), dealer);
+
+        var relic = (WuppyRelic)ModelDb.Relic<WuppyRelic>().ToMutable();
+        relic.MaxHp = 4;
+        relic.CurrentHp = 4;
+        Player.AddRelicInternal(relic, silent: true);
+        await relic.BeforeCombatStart();
+        var wuppy = relic.CombatWuppy;
+        Assert.NotNull(wuppy);
+        await CreatureCmd.GainBlock(target, 2m, ValueProp.Unpowered, null);
+        int hpBefore = target.CurrentHp;
+
+        const ValueProp poisonProps = ValueProp.Unblockable | ValueProp.Unpowered;
+        const ValueProp attackProps = ValueProp.Move;
+        DamagePreviewResult<string> preview = DamageDebuffPreviewApi.CalculateBySource<string>(
+            target,
+            [
+                new("poison", [2m], poisonProps),
+                new("absorbed", [3.5m], attackProps, dealer),
+                new("overflow", [4.5m], attackProps, dealer),
+                new("after death", [2.5m], attackProps, dealer),
+            ]);
+
+        Assert.Equal(2, preview.GetHpLoss("poison"));
+        Assert.Equal(0, preview.GetHpLoss("absorbed"));
+        Assert.Equal(1, preview.GetHpLoss("overflow"));
+        Assert.Equal(2, preview.GetHpLoss("after death"));
+        Assert.Equal(5, preview.TotalHpLoss);
+        Assert.Equal(hpBefore, target.CurrentHp);
+        Assert.Equal(2, target.Block);
+        Assert.Equal(4, wuppy.CurrentHp);
+        Assert.Equal(4, relic.CurrentHp);
+
+        var context = new ThrowingPlayerChoiceContext();
+        await CreatureCmd.Damage(context, target, 2m, poisonProps, null, null);
+        Assert.Equal(hpBefore - preview.GetHpLoss("poison"), target.CurrentHp);
+        await CreatureCmd.Damage(context, target, 3.5m, attackProps, dealer);
+        Assert.Equal(1, wuppy.CurrentHp);
+        Assert.Equal(2, target.Block);
+        Assert.Equal(hpBefore - 2, target.CurrentHp);
+        await CreatureCmd.Damage(context, target, 4.5m, attackProps, dealer);
+        Assert.True(wuppy.IsDead);
+        Assert.Equal(0, target.Block);
+        Assert.Equal(hpBefore - 3, target.CurrentHp);
+        await CreatureCmd.Damage(context, target, 2.5m, attackProps, dealer);
+        Assert.Equal(hpBefore - preview.TotalHpLoss, target.CurrentHp);
     }
 
     [Fact]

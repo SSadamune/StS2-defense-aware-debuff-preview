@@ -1,13 +1,14 @@
 param(
     [string]$Filter = "",
     [string]$Sts2Path = "",
-    [int]$TimeoutSeconds = 180
+    [int]$TimeoutSeconds = 180,
+    [string]$TestRoot = "C:\tmp\sts2-combat-tests\DefenseAwareDebuffPreview_tests"
 )
 
 $ErrorActionPreference = "Stop"
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $testProject = Join-Path $projectRoot "DefenseAwareDebuffPreview.Tests\DefenseAwareDebuffPreview.Tests.csproj"
-$testRoot = "C:\tmp\sts2-combat-tests\DefenseAwareDebuffPreview_tests"
+$testRoot = [System.IO.Path]::GetFullPath($TestRoot)
 $logDir = Join-Path $testRoot "logs"
 $stdoutLog = Join-Path $logDir "run-windows.log"
 $stderrLog = Join-Path $logDir "run-windows.err.log"
@@ -32,6 +33,7 @@ $msbuildArgs = @(
     "-restore",
     "-t:InstallSts2TestMod",
     "-p:Sts2Path=$Sts2Path",
+    "-p:Sts2TestWorkRoot=$testRoot",
     "-v:minimal"
 )
 & dotnet @msbuildArgs
@@ -48,6 +50,7 @@ $startInfo.RedirectStandardOutput = $true
 $startInfo.RedirectStandardError = $true
 $startInfo.CreateNoWindow = $true
 $startInfo.Environment["APPDATA"] = $testRoot
+$startInfo.Environment["LOCALAPPDATA"] = Join-Path $testRoot "Local"
 $startInfo.ArgumentList.Add("--headless")
 $startInfo.ArgumentList.Add("--force-steam=off")
 $startInfo.ArgumentList.Add("--sts2-test")

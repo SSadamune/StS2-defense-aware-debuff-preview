@@ -15,8 +15,8 @@ namespace DefenseAwareDebuffPreview.Preview;
 
 /// <summary>
 /// Side-effect-free damage simulation for debuffs that deal one or more hits.
-/// The calculation follows the same damage and HP-loss hooks as CreatureCmd.Damage,
-/// but never consumes block, powers, relic counters, or HP.
+/// The calculation follows the same damage, pre-block redirection, and HP-loss hooks
+/// as CreatureCmd.Damage, but never consumes block, powers, relic counters, or HP.
 /// </summary>
 public static class DamageDebuffPreviewCalculator
 {
@@ -84,6 +84,7 @@ public static class DamageDebuffPreviewCalculator
         int remainingHp = target.CurrentHp;
         int totalHpLoss = 0;
         var hpLossBySource = new Dictionary<TSource, int>(sourceComparer);
+        var preBlockReceiverHp = new Dictionary<Creature, int>(ReferenceEqualityComparer.Instance);
 
         foreach (DamagePreviewSource<TSource> source in sources)
         {
@@ -111,6 +112,14 @@ public static class DamageDebuffPreviewCalculator
                     ModifyDamageHookType.All,
                     CardPreviewMode.None,
                     out _);
+
+                damage = ApplyPreBlockRedirect(
+                    combatState,
+                    target,
+                    damage,
+                    source.Props,
+                    source.Dealer,
+                    preBlockReceiverHp);
 
                 decimal blockedDamage = source.Props.HasFlag(ValueProp.Unblockable)
                     ? 0m
@@ -160,6 +169,42 @@ public static class DamageDebuffPreviewCalculator
         return new DamagePreviewResult<TSource>(
             totalHpLoss,
             new ReadOnlyDictionary<TSource, int>(hpLossBySource));
+    }
+
+    private static decimal ApplyPreBlockRedirect(
+        ICombatState combatState,
+        Creature target,
+        decimal damage,
+        ValueProp props,
+        Creature? dealer,
+        Dictionary<Creature, int> receiverHp)
+    {
+        Creature? receiver = HookCompatibility.ModifyPreBlockDamageTarget(
+            combatState,
+            target,
+            damage,
+            props,
+            dealer);
+        if (receiver is null)
+        {
+            return damage;
+        }
+
+        if (!receiverHp.TryGetValue(receiver, out int currentHp))
+        {
+            currentHp = receiver.CurrentHp;
+        }
+
+        // Wuppy's hook checks live HP. A receiver already defeated in the preview stops intercepting.
+        if (currentHp <= 0)
+        {
+            return damage;
+        }
+
+        // Creature.LoseHpInternal clamps to whole HP and reports only the overkill.
+        int resolvedDamage = (int)Math.Clamp(damage, 0m, 999999999m);
+        receiverHp[receiver] = Math.Max(currentHp - resolvedDamage, 0);
+        return Math.Max(resolvedDamage - currentHp, 0);
     }
 
     private static decimal GetInitialBlock(

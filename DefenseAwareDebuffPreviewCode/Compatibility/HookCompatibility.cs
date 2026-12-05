@@ -10,7 +10,8 @@ using MegaCrit.Sts2.Core.ValueProps;
 namespace DefenseAwareDebuffPreview.Compatibility;
 
 /// <summary>
-/// Bridges the Hook.ModifyDamage signature change between game versions 0.107 and 0.108.
+/// Bridges the Hook.ModifyDamage signature change between game versions 0.107 and 0.108,
+/// and the optional pre-block damage redirection hook added in game version 0.114.
 /// </summary>
 internal static class HookCompatibility
 {
@@ -39,8 +40,16 @@ internal static class HookCompatibility
         CardPreviewMode previewMode,
         out IEnumerable<AbstractModel> modifiers);
 
+    private delegate Creature? ModifyPreBlockDamageTarget114(
+        ICombatState? combatState,
+        Creature originalTarget,
+        decimal amount,
+        ValueProp props,
+        Creature? dealer);
+
     private static readonly ModifyDamage107? ModifyDamage107Method;
     private static readonly ModifyDamage108? ModifyDamage108Method;
+    private static readonly ModifyPreBlockDamageTarget114? ModifyPreBlockDamageTargetMethod;
 
     static HookCompatibility()
     {
@@ -53,6 +62,8 @@ internal static class HookCompatibility
         {
             ModifyDamage107Method = method.CreateDelegate<ModifyDamage107>();
         }
+
+        ModifyPreBlockDamageTargetMethod = ResolveModifyPreBlockDamageTarget();
     }
 
     public static decimal ModifyDamage(
@@ -97,6 +108,23 @@ internal static class HookCompatibility
             out modifiers);
     }
 
+    /// <summary>
+    /// Returns the pre-block redirect receiver when the installed game provides the hook.
+    /// Older versions have no such hook and keep the original target.
+    /// </summary>
+    public static Creature? ModifyPreBlockDamageTarget(
+        ICombatState? combatState,
+        Creature originalTarget,
+        decimal amount,
+        ValueProp props,
+        Creature? dealer) =>
+        ModifyPreBlockDamageTargetMethod?.Invoke(
+            combatState,
+            originalTarget,
+            amount,
+            props,
+            dealer);
+
     private static MethodInfo ResolveModifyDamage()
     {
         MethodInfo[] candidates = typeof(Hook)
@@ -111,5 +139,26 @@ internal static class HookCompatibility
             ?? throw new MissingMethodException(
                 typeof(Hook).FullName,
                 nameof(Hook.ModifyDamage));
+    }
+
+    private static ModifyPreBlockDamageTarget114? ResolveModifyPreBlockDamageTarget()
+    {
+        MethodInfo? method = typeof(Hook).GetMethod(
+            "ModifyPreBlockDamageTarget",
+            BindingFlags.Public | BindingFlags.Static,
+            binder: null,
+            types:
+            [
+                typeof(ICombatState),
+                typeof(Creature),
+                typeof(decimal),
+                typeof(ValueProp),
+                typeof(Creature),
+            ],
+            modifiers: null);
+
+        return method is not null && method.ReturnType == typeof(Creature)
+            ? method.CreateDelegate<ModifyPreBlockDamageTarget114>()
+            : null;
     }
 }
