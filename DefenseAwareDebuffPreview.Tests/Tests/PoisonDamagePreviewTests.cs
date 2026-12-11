@@ -33,7 +33,7 @@ public sealed class PoisonDamagePreviewTests : CombatTestSuite
         BufferPower buffer = Assert.IsType<BufferPower>(EnemyAt(0).GetPower<BufferPower>());
         int hpBefore = EnemyAt(0).CurrentHp;
 
-        Assert.Equal(10, poison.CalculateTotalDamageNextTurn());
+        Assert.Equal(VanillaPoisonChecksBuffer ? 0 : 10, poison.CalculateTotalDamageNextTurn());
         Assert.Equal(0, CalculateDefenseAwarePreview(poison));
         Assert.Equal(1, buffer.Amount);
         Assert.Equal(hpBefore, EnemyAt(0).CurrentHp);
@@ -72,7 +72,7 @@ public sealed class PoisonDamagePreviewTests : CombatTestSuite
         PoisonPower poison = Assert.IsType<PoisonPower>(EnemyAt(0).GetPower<PoisonPower>());
         int hpBefore = EnemyAt(0).CurrentHp;
 
-        Assert.Equal(5, poison.CalculateTotalDamageNextTurn());
+        Assert.Equal(VanillaPoisonChecksBuffer ? 0 : 5, poison.CalculateTotalDamageNextTurn());
         Assert.Equal(2, CalculateDefenseAwarePreview(poison));
         Assert.Equal(1, EnemyAt(0).GetPower<BufferPower>()?.Amount);
 
@@ -119,16 +119,20 @@ public sealed class PoisonDamagePreviewTests : CombatTestSuite
         await ExecuteTrackedAction();
         await ApplyPower<PoisonPower>(EnemyAt(0), 10);
         await ApplyPower<BufferPower>(EnemyAt(0), 1);
+        await ApplyPower<AccelerantPower>(Player.Creature, 1);
 
         PoisonPower poison = Assert.IsType<PoisonPower>(EnemyAt(0).GetPower<PoisonPower>());
         int hpBefore = EnemyAt(0).CurrentHp;
 
-        Assert.Equal(10, poison.CalculateTotalDamageNextTurn());
-        Assert.Equal(0, CalculateHealthBarScopedPreview(poison));
-        Assert.Equal(10, poison.CalculateTotalDamageNextTurn());
+        Assert.Equal(VanillaPoisonChecksBuffer ? 0 : 19, poison.CalculateTotalDamageNextTurn());
+        Assert.Equal(9, CalculateHealthBarScopedPreview(poison));
+        Assert.Equal(VanillaPoisonChecksBuffer ? 0 : 19, poison.CalculateTotalDamageNextTurn());
         Assert.Equal(1, EnemyAt(0).GetPower<BufferPower>()?.Amount);
         Assert.Equal(hpBefore, EnemyAt(0).CurrentHp);
     }
+
+    private static bool VanillaPoisonChecksBuffer =>
+        typeof(PoisonPower).Assembly.GetType("MegaCrit.Sts2.Core.Entities.Creatures.DamagePreviewTiming") is not null;
 
     private async Task ExecuteTrackedAction() =>
         await Play(await AddToHand<StrikeIronclad>(), EnemyAt(0));

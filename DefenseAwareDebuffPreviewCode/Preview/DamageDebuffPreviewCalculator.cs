@@ -231,6 +231,7 @@ public static class DamageDebuffPreviewCalculator
     private sealed class PreviewDefenseState
     {
         private readonly IReadOnlyList<AbstractModel> _listeners;
+        private readonly HpLossPreviewHooks _hooks;
         private readonly Dictionary<BufferPower, int> _bufferCharges = new();
         private readonly Dictionary<SlipperyPower, int> _slipperyCharges = new();
         private readonly Dictionary<HardenedShellPower, decimal> _hardenedShellRemaining = new();
@@ -242,6 +243,7 @@ public static class DamageDebuffPreviewCalculator
             bool resetTurnBasedDefenses)
         {
             _listeners = listeners;
+            _hooks = resetTurnBasedDefenses ? HpLossPreviewHooks.NextTurn : HpLossPreviewHooks.Current;
 
             foreach (AbstractModel listener in listeners)
             {
@@ -263,7 +265,8 @@ public static class DamageDebuffPreviewCalculator
                             0m,
                             resetTurnBasedDefenses
                                 ? remnant.DynamicVars["MaxHpLoss"].BaseValue
-                                : remnant.ModifyHpLostAfterOsty(
+                                : _hooks.AfterOsty(
+                                    remnant,
                                     target,
                                     decimal.MaxValue,
                                     ValueProp.Unpowered,
@@ -283,7 +286,8 @@ public static class DamageDebuffPreviewCalculator
         {
             foreach (AbstractModel listener in _listeners)
             {
-                amount = listener.ModifyHpLostBeforeOsty(
+                amount = _hooks.BeforeOsty(
+                    listener,
                     target,
                     amount,
                     props,
@@ -300,7 +304,8 @@ public static class DamageDebuffPreviewCalculator
                     continue;
                 }
 
-                amount = listener.ModifyHpLostBeforeOstyLate(
+                amount = _hooks.BeforeOstyLate(
+                    listener,
                     target,
                     amount,
                     props,
@@ -325,7 +330,8 @@ public static class DamageDebuffPreviewCalculator
                 {
                     if (charges > 0)
                     {
-                        amount = slippery.ModifyHpLostAfterOsty(
+                        amount = _hooks.AfterOsty(
+                            slippery,
                             target,
                             amount,
                             props,
@@ -342,7 +348,8 @@ public static class DamageDebuffPreviewCalculator
                     continue;
                 }
 
-                amount = listener.ModifyHpLostAfterOsty(
+                amount = _hooks.AfterOsty(
+                    listener,
                     target,
                     amount,
                     props,
@@ -357,7 +364,8 @@ public static class DamageDebuffPreviewCalculator
                 {
                     if (charges > 0)
                     {
-                        decimal modified = buffer.ModifyHpLostAfterOstyLate(
+                        decimal modified = _hooks.AfterOstyLate(
+                            buffer,
                             target,
                             amount,
                             props,
@@ -374,7 +382,8 @@ public static class DamageDebuffPreviewCalculator
                     continue;
                 }
 
-                amount = listener.ModifyHpLostAfterOstyLate(
+                amount = _hooks.AfterOstyLate(
+                    listener,
                     target,
                     amount,
                     props,
